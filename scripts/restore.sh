@@ -284,36 +284,14 @@ handle_session_0() {
 	fi
 }
 
-restore_window_properties() {
-	local window_name
+restore_pane_layout_and_autonaming_for_each_window() {
 	\grep '^window' $(last_resurrect_file) |
-		while IFS=$d read line_type session_name window_number window_name window_active window_flags window_layout automatic_rename; do
+		while IFS=$d read line_type session_name window_number window_active window_flags window_layout automatic_rename; do
 			tmux select-layout -t "${session_name}:${window_number}" "$window_layout"
-
-restore_linked_windows() {
-	\grep '^link' $(last_resurrect_file) |
-		while IFS=$d read line_type session_name window_number window_source; do
-			if session_exists "$session_name"; then
-				tmux link-window -s "${window_source}" -t "${session_name}:${window_number}"
+			if [ "${automatic_rename}" = ":" ]; then
+				tmux set-option -u -t "${session_name}:${window_number}" automatic-rename
 			else
-				# Create session if it doesn't exist.  This situation occurs
-				# when a session only contains linked windows.  Otherwise the
-				# session will have been created at some point while
-				# restoring the panes.
-				TMUX="" tmux -S "$(tmux_socket)" new-session -d -s "$session_name"
-
-				local created_window_num="$(first_window_num)"
-				# If the window number we created is the same as our target
-				# window, we move it up by 1
-				if [ $created_window_num -eq $window_number ]; then
-					original_window_num=$created_window_num
-					let created_window_num=$original_window_num+1
-					tmux move-window -s "${session_name}:${original_window_num}" -t "${session_name}:${created_window_num}"
-				fi
-				tmux link-window -s "${window_source}" -t "${session_name}:${window_number}"
-				# We keep the window around to the end so that the session
-				# doesn't disappear
-				tmux kill-window -t "${session_name}:${created_window_num}"
+				tmux set-option -t "${session_name}:${window_number}" automatic-rename "$automatic_rename"
 			fi
 		done
 }
@@ -431,7 +409,11 @@ main() {
 		execute_hook "pre-restore-all"
 		restore_all_panes
 		handle_session_0
-		restore_window_properties >/dev/null 2>&1
+		restore_pane_layout_and_autonaming_for_each_window >/dev/null 2>&1
+		execute_hook "pre-restore-history"
+		if save_shell_history_option_on; then
+			restore_shell_history
+		fi
 		execute_hook "pre-restore-pane-processes"
 		restore_all_pane_processes
 		# below functions restore exact cursor positions
