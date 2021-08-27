@@ -284,7 +284,8 @@ handle_session_0() {
 	fi
 }
 
-restore_pane_layout_and_autonaming_for_each_window() {
+restore_window_properties() {
+	local window_name
 	\grep '^window' $(last_resurrect_file) |
 		while IFS=$d read line_type session_name window_number window_active window_flags window_layout automatic_rename; do
 			tmux select-layout -t "${session_name}:${window_number}" "$window_layout"
